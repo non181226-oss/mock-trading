@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>도트 매매소 (모의)</title>
+<meta name="claude:search" content="업비트 비트코인 시세로 연습하는 모의매매 게임형 페이지. 픽셀 사무실의 분석, 매매, 위험관리 직원이 이동평균 규칙으로 사고판다. 실제 주문은 없다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#dfe8e2;--card:#fff;--ink:#1d3038;--up:#c93636;--dn:#2563b8;--floor:#b98f62;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17242b;--card:#22343d;--ink:#e6efe9;--up:#ff7b72;--dn:#79b0ff;--floor:#6d5038;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#17242b;--card:#22343d;--ink:#e6efe9;--up:#ff7b72;--dn:#79b0ff;--floor:#6d5038;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}h1{font-size:20px;margin:0}
+.box{background:var(--card);border:3px solid var(--ink);padding:10px;margin-top:10px}
+.office{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--floor);text-align:center}
+.who{background:var(--card);padding:6px;font-size:12px;min-height:128px}
+.px{width:8px;height:8px;margin:0 auto 40px;box-shadow:-8px 0 var(--c),0 0 var(--c),8px 0 var(--c),-8px 8px #f1c7a0,0 8px #f1c7a0,8px 8px #f1c7a0,-8px 16px #f1c7a0,0 16px #f1c7a0,8px 16px #f1c7a0,-16px 24px var(--c),-8px 24px var(--c),0 24px var(--c),8px 24px var(--c),16px 24px var(--c),-8px 32px var(--c),0 32px var(--c),8px 32px var(--c)}
+canvas{width:100%;height:120px;display:block}
+.row{display:flex;justify-content:space-between}
+button{font:inherit;font-weight:700;padding:10px;border:3px solid var(--ink);background:var(--card);color:var(--ink);flex:1}
+.btns{display:flex;gap:8px;margin-top:10px}
+label{display:flex;justify-content:space-between;margin:4px 0}input{width:80px;font:inherit}
+ul{margin:0;padding-left:18px;font-size:13px}
+</style>
+</head>
+<body><main>
+<h1>도트 매매소</h1>
+<div>업비트 BTC 실제 시세 · 가상 돈 100만원 · 실제 주문 없음<br><b id="net">연결 중</b></div>
+<div class="box office">
+<div class="who"><div class="px" style="--c:#3b7dd8"></div><b>분석</b><div id="a">대기</div></div>
+<div class="who"><div class="px" style="--c:#2f9e6b"></div><b>매매</b><div id="t">대기</div></div>
+<div class="who"><div class="px" style="--c:#c9563c"></div><b>위험관리</b><div id="r">대기</div></div>
+</div>
+<div class="box"><div class="row"><span>BTC <b id="price"></b></span><span>총자산 <b id="total"></b></span></div><canvas id="c" width="440" height="120"></canvas></div>
+<div class="btns"><button id="go">시작</button><button id="reset">처음부터</button></div>
+<div class="box">
+<label>익절 % <input id="tp" type="number" value="3" min="0.5" step="0.5"></label>
+<label>손절 % <input id="sl" type="number" value="2" min="0.5" step="0.5"></label>
+<label>하루 손실 한도 % <input id="max" type="number" value="5" min="1"></label>
+<small>1분봉 5개 평균이 20개 평균을 위로 뚫으면 20만원어치 매수. 수수료 0.05% 반영.</small>
+</div>
+<div class="box"><b>매매 기록</b><ul id="log"></ul></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),won=n=>Math.round(n).toLocaleString()+'원';
+let p=0,cash,qty,buy,hist=[],timer,dayStart,day,halted,minute=0,last=0;
+const total=()=>cash+qty*p;
+const avg=(k,o=0)=>hist.slice(hist.length-k-o,hist.length-o).reduce((s,v)=>s+v,0)/k;
+function note(s){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString('ko-KR')+' '+s;$('log').prepend(li);while($('log').children.length>30)$('log').lastChild.remove()}
+function stop(){timer=false;$('go').textContent='시작'}
+function reset(){stop();cash=dayStart=1e6;qty=buy=0;day='';halted='';$('log').innerHTML='';$('a').textContent=$('t').textContent=$('r').textContent='대기';draw()}
+function sell(why){const got=qty*p*.9995,pl=got-buy*qty*1.0005;cash+=got;qty=0;$('t').textContent='매도';note(why+' '+(pl>=0?'+':'')+won(pl))}
+function onPrice(price,time){
+const m=Math.floor(time/60000),fresh=m!==minute;
+if(m<minute)return;
+if(fresh){hist.push(price);if(hist.length>80)hist.shift();minute=m}else hist[hist.length-1]=price;
+p=price;last=Date.now();$('net').textContent='실시간 수신 중';
+if(timer)decide(fresh);
+draw()}
+function decide(fresh){
+const today=new Date().toDateString();
+if(halted===today)return;
+if(day!==today){day=today;dayStart=total()}
+const loss=(1-total()/dayStart)*100;
+if(loss>=(+$('max').value||5)){if(qty)sell('한도 도달');halted=today;$('r').textContent='오늘 매매 중단';note('하루 손실 한도로 정지');stop();return}
+$('r').textContent='손실 '+Math.max(0,loss).toFixed(1)+'%';
+if(hist.length<22){$('a').textContent='자료 수집';return}
+const up=avg(5,1)>avg(20,1),cross=fresh&&up&&avg(5,2)<=avg(20,2);
+$('a').textContent=up?'상승 흐름':'하락 흐름';
+if(qty){const c=(p/buy-1)*100;$('t').textContent='보유 '+c.toFixed(2)+'%';if(c>=(+$('tp').value||3))sell('익절');else if(c<=-(+$('sl').value||2))sell('손절')}
+else if(cross&&cash>=200100){buy=p;qty=200000/p;cash-=200100;$('t').textContent='매수';note('매수 '+won(p))}
+else $('t').textContent='관망'}
+function draw(){
+if(!hist.length){$('price').textContent='-';$('total').textContent=won(cash);return}
+$('price').textContent=won(p);$('total').textContent=won(total());$('total').style.color=total()>=1e6?'var(--up)':'var(--dn)';
+const x=$('c').getContext('2d'),lo=Math.min(...hist),hi=Math.max(...hist);x.clearRect(0,0,440,120);x.fillStyle=getComputedStyle(document.body).color;
+hist.forEach((v,i)=>x.fillRect(i*5.5,110-(v-lo)/(hi-lo||1)*100,5,5))}
+$('go').onclick=()=>{if(timer)return stop();timer=true;$('go').textContent='멈춤'};
+$('reset').onclick=reset;reset();
+function connect(){
+const ws=new WebSocket('wss://api.upbit.com/websocket/v1');ws.binaryType='arraybuffer';
+ws.onopen=()=>ws.send(JSON.stringify([{ticket:'mock'},{type:'ticker',codes:['KRW-BTC']}]));
+ws.onmessage=e=>{const d=JSON.parse(new TextDecoder().decode(e.data));if(d.trade_price)onPrice(d.trade_price,d.trade_timestamp)};
+ws.onclose=()=>{$('net').textContent='연결 끊김, 10초 뒤 재연결';setTimeout(connect,10000)}}
+fetch('https://api.upbit.com/v1/candles/minutes/1?market=KRW-BTC&count=60').then(r=>r.json()).then(c=>{c.reverse().forEach(k=>{hist.push(k.trade_price);minute=Math.floor(Date.parse(k.candle_date_time_utc+'Z')/60000)});p=hist[hist.length-1];draw()}).catch(()=>{}).finally(connect);
+setInterval(()=>{if(last&&Date.now()-last>30000)$('net').textContent='시세가 30초 넘게 안 들어옴'},5000);
+</script>
+</body></html>
